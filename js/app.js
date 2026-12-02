@@ -7007,12 +7007,32 @@ function toggleFocus() {
   storage.saveSettings(settings);
   applyFocus();
 }
+function deskLine() {
+  const done = storage.loadArchive().filter((g) => g.result && (g.endedAt || g.startedAt));
+  if (!done.length) return "";
+  const days = [...new Set(done.map((g) => new Date(g.endedAt || g.startedAt).toISOString().slice(0, 10)))].sort();
+  let streak = 0;
+  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const yday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  if (days.at(-1) === today || days.at(-1) === yday) {
+    streak = 1;
+    for (let i = days.length - 1; i > 0; i--) {
+      if (Math.round((Date.parse(days[i]) - Date.parse(days[i - 1])) / 864e5) === 1) streak++;
+      else break;
+    }
+  }
+  return `${done.length} game${done.length === 1 ? "" : "s"} on this desk${streak > 1 ? ` · ${streak}-day run` : ""}. The board keeps every one.`;
+}
 function renderHome() {
   const resume = inProgress();
   $("#home-resume").classList.toggle("hidden", !resume);
   if (resume) {
     $("#home-resume-label").textContent = `Resume ${game.white || "White"} vs ${game.black || "Black"}`;
   }
+  const line = deskLine();
+  const rec = $("#desk-record");
+  rec.hidden = !line;
+  rec.textContent = line;
   const list = storage.loadArchive().slice(0, 5);
   $("#home-recent").classList.toggle("hidden", !list.length);
   $("#home-games").innerHTML = list.map((g) => {
