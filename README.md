@@ -21,6 +21,8 @@ Chess sites get blocked on work networks. Deskmate is a static page with no
 account, no tracking and no Deskmate server. Two colleagues can play on one
 laptop, or each on their own laptop with one short code.
 
+This came from specific knowledge of the office: the constraints, the blocked sites, the desire to play a quick game without friction. Code is the leverage — once written, it scales to anyone who opens the page, with zero marginal cost and no permission needed. The design is authentic to that setting rather than a copy of existing chess sites: the short code, the office table that compounds on one laptop, overtime that costs you your best piece instead of the game. Long-term games matter; the ratings and results stay in the browser and build over time.
+
 Please use it in line with your employer's policies.
 
 ## Features
@@ -93,7 +95,7 @@ Please use it in line with your employer's policies.
   misbehaves on your device, open `…/deskmate?debug-input` and send a
   screenshot of the event log in the corner.
 - **Post-game analysis with Stockfish.** Once a game ends (or for any saved
-, Stockfish 11 analyses every move in your browser. You
+  game), Stockfish 11 analyses every move in your browser. You
   get an evaluation bar, the engine's best line and an arrow for its best
   move, an evaluation graph, accuracy for both players, and ?? / ? / ?!
   marks on blunders, mistakes and inaccuracies, the way lichess calculates
