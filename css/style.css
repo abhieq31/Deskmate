@@ -1182,6 +1182,12 @@ body[data-view=home] .game, body[data-view=game] .home {
   gap: 12px;
 }
 
+.desk-record {
+  margin: -8px 0 0;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
 .home-tile {
   display: flex;
   align-items: center;
