@@ -1475,7 +1475,7 @@ function toggleFocus() {
 function deskLine() {
   const done = storage.loadArchive().filter((g) => g.result && (g.endedAt || g.startedAt));
   if (!done.length) return '';
-  const days = [...new Set(done.map((g) => new Date(g.endedAt || g.startedAt).toISOString().slice(0, 10)))].sort();
+  const days = [...new Set<string>(done.map((g) => new Date(g.endedAt || g.startedAt).toISOString().slice(0, 10)))].sort();
   let streak = 0;
   const today = new Date().toISOString().slice(0, 10);
   const yday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
