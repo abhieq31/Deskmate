@@ -56,6 +56,18 @@ a:hover {
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -606,6 +618,11 @@ body[data-view=home] #btn-focus {
 .icon-btn:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-strong);
+}
+
+.icon-btn:focus-visible, .txt-btn:focus-visible, .sq-btn:focus-visible, .ml-arrow:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .gear svg {
@@ -1212,6 +1229,11 @@ body[data-view=home] .game, body[data-view=game] .home {
   transform: translateY(1px);
 }
 
+.home-tile:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
 .home-tile svg {
   flex: none;
   width: 34px;
@@ -1432,6 +1454,11 @@ body.focus .sidebar, body.focus .mobile-bar, body.focus .panel {
     align-items: center;
     gap: 2px;
   }
+  body.focus .player .pstatus {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
   body.focus .player.top {
     grid-area: ptop;
     align-self: start;
@@ -1631,7 +1658,7 @@ body.focus .sidebar, body.focus .mobile-bar, body.focus .panel {
   --d: #9c3440;
   --hl: rgba(12, 12, 12, 0.24);
   --sel: rgba(12, 12, 12, 0.4);
-  --dot: rgba(12, 12, 12, 0.34);
+  --dot: rgba(12, 12, 12, 0.72);
 }
 
 .swatch[data-theme=green], [data-theme=green] {
@@ -1639,7 +1666,7 @@ body.focus .sidebar, body.focus .mobile-bar, body.focus .panel {
   --d: #739552;
   --hl: rgba(255, 255, 51, 0.42);
   --sel: rgba(20, 85, 30, 0.5);
-  --dot: rgba(20, 85, 30, 0.5);
+  --dot: rgba(14, 60, 22, 0.78);
 }
 
 .swatch[data-theme=stone], [data-theme=stone] {
@@ -1647,7 +1674,7 @@ body.focus .sidebar, body.focus .mobile-bar, body.focus .panel {
   --d: #8b8985;
   --hl: rgba(229, 56, 59, 0.36);
   --sel: rgba(229, 56, 59, 0.52);
-  --dot: rgba(20, 20, 20, 0.36);
+  --dot: rgba(16, 16, 16, 0.62);
 }
 
 /* stone: a fine grain over the squares, drawn with SVG noise (no image files) */
@@ -1791,13 +1818,24 @@ body.paused .evalbar {
     opacity: 0.7;
   }
 }
-.sq.move-dest::after {
-  background: radial-gradient(var(--dot) 19%, rgba(0, 0, 0, 0) 20%);
+/* Dark bead on a light square, light bead on a dark one, so both read at a glance. */
+.sq.light.move-dest::after {
+  background: radial-gradient(circle, rgba(18, 14, 16, 0.72) 0 18%, transparent 19%);
   animation: pop 0.18s ease-out;
 }
 
-.sq.capture-dest::after {
-  background: radial-gradient(transparent 0%, transparent 79%, var(--dot) 80%);
+.sq.dark.move-dest::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.94) 0 18%, transparent 19%);
+  animation: pop 0.18s ease-out;
+}
+
+.sq.light.capture-dest::after {
+  background: radial-gradient(transparent 0 70%, rgba(18, 14, 16, 0.75) 71% 86%, transparent 87%);
+  animation: pop 0.18s ease-out;
+}
+
+.sq.dark.capture-dest::after {
+  background: radial-gradient(transparent 0 70%, rgba(255, 255, 255, 0.96) 71% 86%, transparent 87%);
   animation: pop 0.18s ease-out;
 }
 
@@ -1877,9 +1915,42 @@ body.paused .evalbar {
   height: 12.5%;
   will-change: transform;
   z-index: 2;
-  transition: transform var(--piece-ms, 150ms) cubic-bezier(0.25, 0.8, 0.35, 1), opacity 0.15s;
+  transition: transform var(--piece-ms, 150ms) cubic-bezier(0.18, 0.85, 0.2, 1), opacity 0.15s;
 }
 
+.piece.land {
+  animation: land 0.28s ease-out;
+}
+
+@keyframes land {
+  0% {
+    filter: drop-shadow(0 12px 8px rgba(0, 0, 0, 0.38));
+  }
+  55% {
+    filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.28));
+  }
+  100% {
+    filter: none;
+  }
+}
+.piece.shake {
+  animation: reject 0.28s ease;
+}
+
+@keyframes reject {
+  20% {
+    translate: -4px 0;
+  }
+  45% {
+    translate: 3px 0;
+  }
+  70% {
+    translate: -2px 0;
+  }
+  85% {
+    translate: 1px 0;
+  }
+}
 .board.no-anim .piece, .board.no-anim .board-inner {
   transition: none !important;
 }

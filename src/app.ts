@@ -2,14 +2,14 @@
 import { Game, TIME_CONTROLS, timeControl, checkSquare, captures, type Color, type GameData, type AiSeat } from './game.ts';
 import { Board } from './board.ts';
 import { storage } from './storage.ts';
-import { sound } from './sound.ts';
+import { cueFor, sound } from './sound.ts';
 import { confetti } from './confetti.ts';
 import { packMoves, unpackMoves } from './remote.ts';
 import { Room, newRoomCode, parseRoomCode, formatRoomCode } from './live.ts';
 import { LEVELS, level, pickMove, thinkTime } from './levels.ts';
 import { rate, resultOf, playerKey, START_RATING } from './rating.ts';
 import { Engine, type Eval } from './engine.ts';
-import { standings } from './office.ts';
+import { deskSummary, standings } from './office.ts';
 import { loadOpenings, openingName } from './openings.ts';
 import { summarize, winPct, formatEval, MARKS } from './analysis.ts';
 import { Chess } from '../vendor/chess.js';
@@ -134,7 +134,7 @@ function renderPlayers() {
 function playerStatus(g, color, { here, toMove, won, offers, inCheck }) {
   if (g.result) return won ? '♛ Won' : g.result === '1/2-1/2' ? '½ Draw' : '';
   const r = !review && g.remote;
-  if (r && !here) return `Waiting to join · code ${formatRoomCode(r.room)}`;
+  if (r && !here) return `Code ${formatRoomCode(r.room)}`;
   if (r && color !== r.me && relaysUp === 0) return 'Reconnecting…';
   if (offers) return 'Offers a draw';
   if (inCheck && toMove) return 'Check!';
@@ -212,7 +212,13 @@ const san = (s: string) => (settings.notation === 'letter' ? s : s.replace(/[KQR
 
 function renderStatus() {
   const g = active();
-  document.title = g.result ? `${g.winnerText()} · Deskmate` : review ? 'Review · Deskmate' : `${colorName(game.turn)} to move · Deskmate`;
+  const code = !review && game.remote ? formatRoomCode(game.remote.room) : '';
+  document.title = g.result ? `${g.winnerText()} · Deskmate`
+    : review ? 'Review · Deskmate'
+    : code && !bothSeated() ? `${code} · Deskmate`
+    : `${colorName(game.turn)} to move · Deskmate`;
+  announce(positionLine(g));
+  syncRoomUrl();
 
   const banner = $('#review-banner');
   const showBanner = !an && (!!review || viewPly !== game.length);
@@ -220,6 +226,34 @@ function renderStatus() {
   if (review) $('#review-text').textContent = `Reviewing ${review.white} vs ${review.black}${review.result ? ` · ${review.result}` : ''}`;
   else if (showBanner) $('#review-text').textContent = `Viewing move ${Math.ceil(viewPly / 2) || 0}${viewPly % 2 ? '' : viewPly ? '…' : ''}`;
   $('#review-exit').textContent = review ? 'Back to live game' : 'Back to current move';
+}
+
+/** Spoken after a move. Repeated renders of the same position stay quiet. */
+let said = '';
+function announce(text: string) {
+  if (!text || text === said) return;
+  said = text;
+  const el = $('#live-region');
+  if (el) el.textContent = text;
+}
+
+function positionLine(g: Game) {
+  if (g.over) return `${g.winnerText()}. ${g.termination || ''}`.trim();
+  const ply = viewPly ? g.plies[viewPly - 1] : null;
+  const turnName = g.nameOf(g.turn) || colorName(g.turn);
+  if (!ply) return `${turnName} to move.`;
+  const who = g.nameOf(ply.color) || colorName(ply.color);
+  const mark = ply.san.includes('#') ? ', checkmate' : ply.san.includes('+') ? ', check' : '';
+  return `${who} played ${ply.san.replace(/[+#]/g, '')}${mark}. ${turnName} to move.`;
+}
+
+/** The address bar is the share link while a live game is on. */
+function syncRoomUrl() {
+  const code = game.remote?.room || '';
+  const hash = code ? `#${code}` : '';
+  if (location.hash === hash) return;
+  if (!code && parseRoomCode(location.hash)) return;
+  history.replaceState(null, '', location.pathname + location.search + hash);
 }
 
 const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><span>Pause</span>';
@@ -247,6 +281,7 @@ function renderControls() {
   // once it's over: start another, or the same again with colours swapped
   for (const b of $$('.act-newgame')) b.classList.toggle('hidden', !finished);
   for (const b of $$('.act-rematch')) b.classList.toggle('hidden', !finished || !!review);
+  for (const b of $$('.act-share')) b.classList.toggle('hidden', !!review || !game.remote);
   $('#btn-sound').classList.toggle('off', !settings.sound);
   $('.game').classList.toggle('analysing', !!an);
   for (const b of $$('.act-pause')) {
@@ -301,7 +336,7 @@ function applyMove(from, to, promotion) {
     lastTick = now;
   }
   viewPly = game.length;
-  if (ply.captured) sound.capture();
+  if (!game.over) sound.play(cueFor(ply.san, ply.captured));
 
   persist();
   publish();
@@ -402,6 +437,7 @@ function scheduleFlip(delay = 300) {
 }
 
 function onGameOver() {
+  sound.play(game.result === '1/2-1/2' ? 'draw' : 'end');
   persist();
   storage.archive(game.toJSON());
   const entry = resultOf(game.toJSON());
@@ -439,7 +475,7 @@ function onForfeit(color: Color) {
   const f = game.forfeitAt(game.length);
   lastTick = Date.now();
   viewPly = game.length;
-  sound.capture();
+  if (!game.over) sound.play('capture');
   persist();
   publish();
   render();
@@ -713,7 +749,9 @@ function applySnapshot(snap, moves) {
     lastTick = Date.now();
   }
   if (wasAtEnd) viewPly = game.length;
-  if (last?.captured || forfeited) sound.capture();
+  const justEnded = game.over && !wasOver;
+  if (!justEnded && last) sound.play(cueFor(last.san, last.captured));
+  else if (!justEnded && forfeited) sound.play('capture');
   const f = forfeited && game.forfeitAt(game.length);
   if (f) toast(`${game.nameOf(game.turn) || colorName(game.turn)} gives up the ${f.name} for another minute`);
   persist();
@@ -758,7 +796,9 @@ function openRemote(pane = 'create', code = '') {
 function showInvite() {
   const code = game.remote.room;
   $('#room-code').textContent = formatRoomCode(code);
-  $('#room-copy-link').classList.toggle('hidden', !shareLink(code));
+  const url = shareLink(code);
+  $('#room-copy-link').classList.toggle('hidden', !url);
+  $('#room-share').classList.toggle('hidden', !(url && navigator.share));
   renderRoomStatus();
   setRemotePane('invite');
   if (!$('#dlg-remote').open) openDialog('#dlg-remote');
@@ -832,6 +872,17 @@ function joinFailed(msg) {
 
 $('#room-copy').addEventListener('click', () => copy(formatRoomCode(game.remote.room), 'Code'));
 $('#room-copy-link').addEventListener('click', () => copy(shareLink(game.remote.room), 'Link'));
+$('#room-share').addEventListener('click', async () => {
+  const code = game.remote?.room;
+  const url = code && shareLink(code);
+  if (!url || !navigator.share) return;
+  try {
+    await navigator.share({ title: 'Deskmate', text: `Chess — code ${formatRoomCode(code)}`, url });
+  } catch (e) {
+    if (!(e instanceof Error) || e.name !== 'AbortError') copy(url, 'Link');
+  }
+});
+$$('.act-share').forEach((b) => b.addEventListener('click', () => game.remote && showInvite()));
 $('#btn-remote').addEventListener('click', () => (game.remote && !game.over && !bothSeated() ? showInvite() : openRemote()));
 
 /* ---------------- post-game analysis (Stockfish) ---------------- */
@@ -1472,28 +1523,14 @@ function toggleFocus() {
   applyFocus();
 }
 
-function deskLine() {
-  const done = storage.loadArchive().filter((g) => g.result && (g.endedAt || g.startedAt));
-  if (!done.length) return '';
-  const days = [...new Set<string>(done.map((g) => new Date(g.endedAt || g.startedAt).toISOString().slice(0, 10)))].sort();
-  let streak = 0;
-  const today = new Date().toISOString().slice(0, 10);
-  const yday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  if (days.at(-1) === today || days.at(-1) === yday) {
-    streak = 1;
-    for (let i = days.length - 1; i > 0; i--) {
-      if (Math.round((Date.parse(days[i]) - Date.parse(days[i - 1])) / 86400000) === 1) streak++;
-      else break;
-    }
-  }
-  return `${done.length} game${done.length === 1 ? '' : 's'} on this desk${streak > 1 ? ` · ${streak}-day run` : ''}. The board keeps every one.`;
-}
+const deskLine = () => deskSummary(storage.loadArchive());
 
 function renderHome() {
   const resume = inProgress();
   $('#home-resume').classList.toggle('hidden', !resume);
   if (resume) {
-    $('#home-resume-label').textContent = `Resume ${game.white || 'White'} vs ${game.black || 'Black'}`;
+    const who = `${game.white || 'White'} vs ${game.black || 'Black'}`;
+    $('#home-resume-label').textContent = game.remote ? `Resume ${who} · ${formatRoomCode(game.remote.room)}` : `Resume ${who}`;
   }
   const line = deskLine();
   const rec = $('#desk-record');
@@ -1568,11 +1605,17 @@ $('#btn-focus').addEventListener('click', toggleFocus);
 
 /* ---------------- boot ---------------- */
 
+// a shared link (…/deskmate#K7QM2X) opens "Join with a code" with the code filled in.
+// Read it before the board paints, which puts the current game's own code back in the address bar.
+const linkCode = parseRoomCode(location.hash);
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+
 applyPrefs();
 board.setOrientation(homeOrientation());
 setView(inProgress() ? 'game' : 'home');
 if (game.remote) connectRoom(game.remote.room);
 computerMove(); // a restored game against the computer, with the computer to move
+document.addEventListener('pointerdown', () => sound.unlock(), { capture: true });
 
 // …/deskmate?debug-input shows the last pointer events on screen, to diagnose drag problems on a
 // device we can't test (e.g. a trackpad's tap-to-drag)
@@ -1593,11 +1636,9 @@ if (new URLSearchParams(location.search).has('debug-input')) {
     addEventListener(t, log as EventListener, true);
 }
 
-// a shared link (…/deskmate#K7QM2X) opens "Join with a code" with the code filled in
-const linkCode = parseRoomCode(location.hash);
-if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 if (linkCode && linkCode !== game.remote?.room) openRemote('join', linkCode);
 else if (paused) toast('Game restored, clocks paused');
+syncRoomUrl();
 
 // the single-file build (deskmate.html) has no sw.js next to it, wherever it is hosted
 const singleFile = document.documentElement.hasAttribute('data-single-file');

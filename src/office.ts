@@ -27,3 +27,37 @@ export function standings(games) {
   }
   return [...rows.values()].sort((a, b) => b.score - a.score || b.score / b.played - a.score / a.played || a.name.localeCompare(b.name));
 }
+
+/** Calendar day in the viewer's timezone, `YYYY-MM-DD`. */
+export function localDay(t: number): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const daySpan = (earlier: string, later: string) => {
+  const [ay, am, ad] = earlier.split('-').map(Number);
+  const [by, bm, bd] = later.split('-').map(Number);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
+};
+
+/**
+ * One line for the home page. Finished games only. A "run" is consecutive local days
+ * ending today or yesterday — not UTC dates, which put an evening game on the next day.
+ */
+export function deskSummary(games: { result?: string | null; endedAt?: number | null; startedAt?: number | null }[], now = Date.now()): string {
+  const done = games.filter((g) => g.result && (g.endedAt || g.startedAt));
+  if (!done.length) return '';
+  const days = [...new Set(done.map((g) => localDay((g.endedAt || g.startedAt) as number)))].sort();
+  const today = localDay(now);
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  let streak = 0;
+  if (days.at(-1) === today || days.at(-1) === localDay(y.getTime())) {
+    streak = 1;
+    for (let i = days.length - 1; i > 0; i--) {
+      if (daySpan(days[i - 1], days[i]) === 1) streak++;
+      else break;
+    }
+  }
+  return `${done.length} game${done.length === 1 ? '' : 's'} on this desk${streak > 1 ? ` · ${streak}-day run` : ''}. The board keeps every one.`;
+}

@@ -106,6 +106,9 @@ body[data-view="home"] #btn-focus { display: none; }
 }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text-strong); }
+.icon-btn:focus-visible, .txt-btn:focus-visible, .sq-btn:focus-visible, .ml-arrow:focus-visible {
+  outline: 2px solid var(--blue); outline-offset: 2px;
+}
 .gear svg { width: 20px; height: 20px; }
 
 /* the single line of moves */

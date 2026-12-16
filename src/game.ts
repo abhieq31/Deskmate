@@ -107,27 +107,14 @@ export function checkSquare(fen: string): string | null {
   return null;
 }
 
-/** Lichess-style material imbalance: surplus pieces per side and the point lead. */
-export function material(fen: string) {
-  const count: Record<Color, Record<string, number>> = { w: {}, b: {} };
-  for (const code of fenPieces(fen).values()) {
-    const c = code[0], role = code[1].toLowerCase();
-    count[c][role] = (count[c][role] || 0) + 1;
-  }
-  const out: Record<Color, { pieces: string[]; score: number }> = { w: { pieces: [], score: 0 }, b: { pieces: [], score: 0 } };
-  let diff = 0;
-  for (const role of ['q', 'r', 'b', 'n', 'p']) {
-    const d = (count.w[role] || 0) - (count.b[role] || 0);
-    diff += d * VALUES[role];
-    const side = d > 0 ? 'w' : 'b';
-    for (let i = 0; i < Math.abs(d); i++) out[side].pieces.push(role);
-  }
-  if (diff > 0) out.w.score = diff;
-  if (diff < 0) out.b.score = -diff;
-  return out;
-}
-
 const START: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+
+/** True when a move to `to` takes a piece. En passant counts: that square is empty in the FEN. */
+export function isCaptureTarget(fen: string, to: string): boolean {
+  if (fenPieces(fen).has(to)) return true;
+  const ep = fen.split(' ')[3];
+  return !!ep && ep !== '-' && to === ep;
+}
 
 /**
  * Pieces each side has captured (the opponent's missing pieces, pawns first) and the points
@@ -267,7 +254,9 @@ export class Game {
   move(from: string, to: string, promotion?: string): Ply | null {
     if (this.over) return null;
     let m;
-    try { m = this.chess.move({ from, to, promotion: promotion || 'q' }); } catch { return null; }
+    // A promotion piece on an ordinary move is not part of the move. Passing one anyway
+    // happens to be ignored by chess.js today; don't depend on that.
+    try { m = this.chess.move(promotion ? { from, to, promotion } : { from, to }); } catch { return null; }
     this._push(m);
     this._detectEnd();
     return this.plies[this.plies.length - 1];
