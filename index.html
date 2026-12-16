@@ -129,6 +129,7 @@
 
     <!-- focus mode: Draw and Resign as two squares beside the board; New game and Rematch once it's over -->
     <div class="focus-acts" aria-label="Game actions">
+      <button class="sq-btn act-share hidden" type="button" title="Share this game" aria-label="Share this game"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg></button>
       <button class="sq-btn act-draw" title="Draw"><span class="half">½</span></button>
       <button class="sq-btn act-resign" title="Resign"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
       <button class="sq-btn act-pause hidden" title="Pause (Space)"></button>
@@ -160,6 +161,7 @@
         <button class="pn" id="nav-last" title="Last move (↓)" aria-label="Last move"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z"/></svg></button>
       </div>
       <div class="panel-actions">
+        <button class="txt-btn act-share hidden" type="button" title="Share this game" aria-label="Share this game"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Share</span></button>
         <button class="txt-btn act-draw"><span class="half">½</span><span>Draw</span></button>
         <button class="txt-btn act-resign"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Resign</span></button>
         <button class="txt-btn hidden" id="btn-undo" title="Takeback (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Takeback</span></button>
@@ -303,8 +305,9 @@
     <div data-pane="invite" class="hidden invite">
       <div class="room-code" id="room-code">K7Q-M2X</div>
       <div class="modal-actions center-actions">
-        <button class="btn" id="room-copy-link">Copy link</button>
-        <button class="btn primary" id="room-copy">Copy code</button>
+        <button class="btn" type="button" id="room-share">Share</button>
+        <button class="btn" type="button" id="room-copy-link">Copy link</button>
+        <button class="btn primary" type="button" id="room-copy">Copy code</button>
       </div>
       <p class="room-status" id="room-status"><span class="pulse"></span>Waiting for your colleague…</p>
     </div>
@@ -343,6 +346,7 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div id="live-region" class="sr-only" aria-live="polite"></div>
   <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
 
   <script type="module" src="js/app.js"></script>

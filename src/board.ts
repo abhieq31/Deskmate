@@ -1,6 +1,6 @@
 // Interactive chessboard: rendering, click & drag moves, legal-move hints,
 // last-move/check highlights, right-click arrows and an animated board flip.
-import { fenPieces, type Color } from './game.ts';
+import { fenPieces, isCaptureTarget, type Color } from './game.ts';
 
 const FILES = 'abcdefgh';
 const ROLE_NAMES: Record<string, string> = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
@@ -43,6 +43,8 @@ export class Board {
   prefs: { showDests: boolean; coords: boolean; highlightLast: boolean; moveMethod: 'both' | 'drag' | 'click' };
   pieces: Map<string, { el: HTMLElement; code: string }>;
   selected: string | null;
+  /** Square under the pointer when it is a piece this side can move. Shows its legal moves before a click. */
+  hover: string | null;
   drag: Drag | null;
   shapes: Shape[];
   autoShapes: Shape[];
@@ -63,6 +65,7 @@ export class Board {
     this.prefs = { showDests: true, coords: true, highlightLast: true, moveMethod: 'both' };
     this.pieces = new Map(); // square -> { el, code }
     this.selected = null;
+    this.hover = null;
     this.drag = null;
     this.shapes = []; // { from, to } arrows drawn by the player, from === to is a circle
     this.autoShapes = []; // arrows the app draws (engine's best move)
@@ -87,6 +90,9 @@ export class Board {
     root.addEventListener('pointerdown', (e) => this._down(e));
     window.addEventListener('pointermove', (e) => this._move(e));
     window.addEventListener('pointerup', (e) => this._up(e));
+    document.addEventListener('pointerout', (e) => {
+      if (!e.relatedTarget && this.hover) { this.hover = null; this._highlight(); }
+    });
     window.addEventListener('pointercancel', () => this._cancelDrag());
     window.addEventListener('blur', () => this._cancelDrag());
     root.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -224,10 +230,12 @@ export class Board {
         const [r] = removed.splice(best, 1);
         r.el.classList.add('moving');
         this._place(r.el, a.sq);
+        this._settle(r.el);
         setTimeout(() => r.el.classList.remove('moving'), 260);
         this.pieces.set(a.sq, { el: r.el, code: a.code });
       } else {
         const p = el('div', `piece piece-img ${a.code} appear`, this.piecesEl);
+        p.setAttribute('role', 'img');
         p.setAttribute('aria-label', `${a.code[0] === 'w' ? 'white' : 'black'} ${ROLE_NAMES[a.code[1]]} on ${a.sq}`);
         this._place(p, a.sq);
         setTimeout(() => p.classList.remove('appear'), 260);
@@ -238,25 +246,27 @@ export class Board {
       r.el.classList.add('fade');
       setTimeout(() => r.el.remove(), 220);
     }
-    for (const [sq, p] of this.pieces) p.el.setAttribute('aria-label',
-      `${p.code[0] === 'w' ? 'white' : 'black'} ${ROLE_NAMES[p.code[1]]} on ${sq}`);
+    for (const [sq, p] of this.pieces) {
+      p.el.setAttribute('role', 'img');
+      p.el.setAttribute('aria-label', `${p.code[0] === 'w' ? 'white' : 'black'} ${ROLE_NAMES[p.code[1]]} on ${sq}`);
+    }
   }
 
   /* ---------- highlights ---------- */
 
   _highlight() {
     const { lastMove, check, dests, movable } = this.state;
-    const sel = this.selected;
-    const targets = sel ? dests.get(sel) || [] : [];
-    const occupied = fenPieces(this.state.fen);
+    const hintFrom = this.drag?.from || this.selected || (this.hover && this._canMoveFrom(this.hover) ? this.hover : null);
+    const targets = hintFrom ? dests.get(hintFrom) || [] : [];
     for (const s of this.squareEls) {
       const sq = s.dataset.sq;
       s.classList.toggle('last-move', this.prefs.highlightLast && !!lastMove && lastMove.includes(sq));
-      s.classList.toggle('selected', sel === sq);
+      s.classList.toggle('selected', this.selected === sq);
       s.classList.toggle('check', check === sq);
       const isDest = this.prefs.showDests && targets.includes(sq);
-      s.classList.toggle('move-dest', isDest && !occupied.has(sq));
-      s.classList.toggle('capture-dest', isDest && occupied.has(sq));
+      const takes = isDest && isCaptureTarget(this.state.fen, sq);
+      s.classList.toggle('move-dest', isDest && !takes);
+      s.classList.toggle('capture-dest', takes);
       s.classList.toggle('hover', !!(this.drag?.moved || this.drag?.held) && this.drag.over === sq);
       s.classList.toggle('can-move', !!movable && dests.has(sq));
     }
@@ -349,7 +359,12 @@ export class Board {
 
   _move(e: PointerEvent) {
     const d = this.drag;
-    if (!d) return;
+    if (!d) {
+      const over = this._eventSquare(e);
+      const next = over && this._canMoveFrom(over) ? over : null;
+      if (next !== this.hover) { this.hover = next; this._highlight(); }
+      return;
+    }
     // a held piece follows the mouse with no button down; a finger can only drag while touching
     if (!d.pressed && e.pointerType !== 'mouse') return;
     // never trust e.buttons here: macOS tap-to-drag reports 0 while the drag is in progress
@@ -394,6 +409,7 @@ export class Board {
     this._place(d.el, to);
     reflow(d.el);
     this.root.classList.remove('no-anim');
+    this._settle(d.el);
     this.selected = null;
     this._highlight();
     this.onMove(d.from, to);
@@ -408,8 +424,25 @@ export class Board {
     this._place(d.el, d.from);
     reflow(d.el);
     this.root.classList.remove('no-anim');
+    if (d.moved) this._shake(d.el);
     this.selected = keepSelected ? d.from : null;
     this._highlight();
+  }
+
+  /** A piece that just arrived: a short shadow so the landing has weight. */
+  _settle(el: HTMLElement) {
+    el.classList.remove('land');
+    reflow(el);
+    el.classList.add('land');
+    setTimeout(() => el.classList.remove('land'), 320);
+  }
+
+  /** Dragged somewhere it cannot go. */
+  _shake(el: HTMLElement) {
+    el.classList.remove('shake');
+    reflow(el);
+    el.classList.add('shake');
+    setTimeout(() => el.classList.remove('shake'), 300);
   }
 
   /** Drop whatever is in hand back on its square (Escape, window switch, new position). */

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, fenPieces, checkSquare, material, captures } from '../src/game.ts';
+import { Game, fenPieces, checkSquare, captures, isCaptureTarget } from '../src/game.ts';
 
 test('plays legal moves and rejects illegal ones', () => {
   const g = new Game();
@@ -68,11 +68,10 @@ test('flag against a bare king is a draw', () => {
   assert.equal(h.result, '1/2-1/2');
 });
 
-test('material imbalance', () => {
-  const m = material('rnb1kbnr/pppppppp/8/8/8/8/PPPPPPP1/RNBQKBNR w KQkq - 0 1');
-  assert.equal(m.w.score, 8);
-  assert.deepEqual(m.w.pieces, ['q']);
-  assert.deepEqual(m.b.pieces, ['p']);
+test('en passant is a capture even though the target square is empty', () => {
+  const g = new Game({ moves: ['e4', 'a6', 'e5', 'd5'] });
+  assert.equal(isCaptureTarget(g.chess.fen(), 'd6'), true);
+  assert.equal(fenPieces(g.chess.fen()).has('d6'), false);
   assert.equal(fenPieces('8/8/8/8/8/8/8/4K3 w - - 0 1').get('e1'), 'wK');
 });
 

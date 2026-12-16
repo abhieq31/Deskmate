@@ -33,7 +33,8 @@ export interface Level {
   movetime: number;
 }
 
-// Measured by self-play in the browser build (see README, "How strong is the computer?").
+// `rating` is the number the Elo math in rating.ts uses for this level. It is a design
+// choice, not a result this repository measures against people.
 export const LEVELS: Level[] = [
   { id: 'newcomer', label: 'Newcomer', rating: 250, depth: 1, multipv: 60, sees: 2, temperature: 30, movetime: 300 },
   { id: 'beginner', label: 'Beginner', rating: 500, depth: 2, multipv: 60, sees: 4, temperature: 30, movetime: 300 },

@@ -37,6 +37,7 @@ body.focus .sidebar, body.focus .mobile-bar, body.focus .panel { display: none; 
   body.focus .player .avatar { width: 56px; height: 56px; }
   body.focus .player .pmeta { align-items: center; }
   body.focus .player .pline { flex-direction: column; align-items: center; gap: 2px; }
+  body.focus .player .pstatus { white-space: normal; text-align: center; line-height: 1.25; }
   body.focus .player.top { grid-area: ptop; align-self: start; }
   body.focus .player.bottom { grid-area: pbot; align-self: end; }
   body.focus .clock-wrap { justify-self: center; }
@@ -89,9 +90,9 @@ body.focus .sidebar, body.focus .mobile-bar, body.focus .panel { display: none; 
 .swatch[data-theme="brown"], [data-theme="brown"] { --l: #f0d9b5; --d: #b58863; }
 .swatch[data-theme="blue"], [data-theme="blue"] { --l: #dee3e6; --d: #8ca2ad; }
 /* ember: ivory and crimson, dark marks; the default */
-.swatch[data-theme="ember"], [data-theme="ember"] { --l: #f2ede6; --d: #9c3440; --hl: rgba(12, 12, 12, 0.24); --sel: rgba(12, 12, 12, 0.4); --dot: rgba(12, 12, 12, 0.34); }
-.swatch[data-theme="green"], [data-theme="green"] { --l: #ebecd0; --d: #739552; --hl: rgba(255, 255, 51, 0.42); --sel: rgba(20, 85, 30, 0.5); --dot: rgba(20, 85, 30, 0.5); }
-.swatch[data-theme="stone"], [data-theme="stone"] { --l: #c8c6c2; --d: #8b8985; --hl: rgba(229, 56, 59, 0.36); --sel: rgba(229, 56, 59, 0.52); --dot: rgba(20, 20, 20, 0.36); }
+.swatch[data-theme="ember"], [data-theme="ember"] { --l: #f2ede6; --d: #9c3440; --hl: rgba(12, 12, 12, 0.24); --sel: rgba(12, 12, 12, 0.4); --dot: rgba(12, 12, 12, 0.72); }
+.swatch[data-theme="green"], [data-theme="green"] { --l: #ebecd0; --d: #739552; --hl: rgba(255, 255, 51, 0.42); --sel: rgba(20, 85, 30, 0.5); --dot: rgba(14, 60, 22, 0.78); }
+.swatch[data-theme="stone"], [data-theme="stone"] { --l: #c8c6c2; --d: #8b8985; --hl: rgba(229, 56, 59, 0.36); --sel: rgba(229, 56, 59, 0.52); --dot: rgba(16, 16, 16, 0.62); }
 /* stone: a fine grain over the squares, drawn with SVG noise (no image files) */
 .board[data-theme="stone"] .squares::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: 0.32;

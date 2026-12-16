@@ -37,12 +37,21 @@ body.paused .evalbar { visibility: hidden; }
   animation: checkPulse 1.6s ease-in-out infinite;
 }
 @keyframes checkPulse { 50% { opacity: 0.7; } }
-.sq.move-dest::after {
-  background: radial-gradient(var(--dot) 19%, rgba(0, 0, 0, 0) 20%);
+/* Dark bead on a light square, light bead on a dark one, so both read at a glance. */
+.sq.light.move-dest::after {
+  background: radial-gradient(circle, rgba(18, 14, 16, 0.72) 0 18%, transparent 19%);
   animation: pop 0.18s ease-out;
 }
-.sq.capture-dest::after {
-  background: radial-gradient(transparent 0%, transparent 79%, var(--dot) 80%);
+.sq.dark.move-dest::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.94) 0 18%, transparent 19%);
+  animation: pop 0.18s ease-out;
+}
+.sq.light.capture-dest::after {
+  background: radial-gradient(transparent 0 70%, rgba(18, 14, 16, 0.75) 71% 86%, transparent 87%);
+  animation: pop 0.18s ease-out;
+}
+.sq.dark.capture-dest::after {
+  background: radial-gradient(transparent 0 70%, rgba(255, 255, 255, 0.96) 71% 86%, transparent 87%);
   animation: pop 0.18s ease-out;
 }
 .board.movable .sq.move-dest, .board.movable .sq.capture-dest { cursor: pointer; }
@@ -68,7 +77,20 @@ body.paused .evalbar { visibility: hidden; }
 .piece {
   position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%;
   will-change: transform; z-index: 2;
-  transition: transform var(--piece-ms, 150ms) cubic-bezier(.25, .8, .35, 1), opacity 0.15s;
+  transition: transform var(--piece-ms, 150ms) cubic-bezier(.18, .85, .2, 1), opacity 0.15s;
+}
+.piece.land { animation: land 0.28s ease-out; }
+@keyframes land {
+  0% { filter: drop-shadow(0 12px 8px rgba(0, 0, 0, 0.38)); }
+  55% { filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.28)); }
+  100% { filter: none; }
+}
+.piece.shake { animation: reject 0.28s ease; }
+@keyframes reject {
+  20% { translate: -4px 0; }
+  45% { translate: 3px 0; }
+  70% { translate: -2px 0; }
+  85% { translate: 1px 0; }
 }
 .board.no-anim .piece, .board.no-anim .board-inner { transition: none !important; }
 .piece.moving { z-index: 4; }

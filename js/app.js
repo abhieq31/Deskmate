@@ -3540,6 +3540,11 @@ function checkSquare(fen) {
   return null;
 }
 var START = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+function isCaptureTarget(fen, to) {
+  if (fenPieces(fen).has(to)) return true;
+  const ep = fen.split(" ")[3];
+  return !!ep && ep !== "-" && to === ep;
+}
 function captures(fen) {
   const count = { w: {}, b: {} };
   for (const code of fenPieces(fen).values()) {
@@ -3690,7 +3695,7 @@ var Game = class _Game {
     if (this.over) return null;
     let m;
     try {
-      m = this.chess.move({ from, to, promotion: promotion || "q" });
+      m = this.chess.move(promotion ? { from, to, promotion } : { from, to });
     } catch {
       return null;
     }
@@ -3895,6 +3900,8 @@ var Board = class {
   prefs;
   pieces;
   selected;
+  /** Square under the pointer when it is a piece this side can move. Shows its legal moves before a click. */
+  hover;
   drag;
   shapes;
   autoShapes;
@@ -3914,6 +3921,7 @@ var Board = class {
     this.prefs = { showDests: true, coords: true, highlightLast: true, moveMethod: "both" };
     this.pieces = /* @__PURE__ */ new Map();
     this.selected = null;
+    this.hover = null;
     this.drag = null;
     this.shapes = [];
     this.autoShapes = [];
@@ -3936,6 +3944,12 @@ var Board = class {
     root.addEventListener("pointerdown", (e) => this._down(e));
     window.addEventListener("pointermove", (e) => this._move(e));
     window.addEventListener("pointerup", (e) => this._up(e));
+    document.addEventListener("pointerout", (e) => {
+      if (!e.relatedTarget && this.hover) {
+        this.hover = null;
+        this._highlight();
+      }
+    });
     window.addEventListener("pointercancel", () => this._cancelDrag());
     window.addEventListener("blur", () => this._cancelDrag());
     root.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -4068,10 +4082,12 @@ var Board = class {
         const [r] = removed.splice(best, 1);
         r.el.classList.add("moving");
         this._place(r.el, a.sq);
+        this._settle(r.el);
         setTimeout(() => r.el.classList.remove("moving"), 260);
         this.pieces.set(a.sq, { el: r.el, code: a.code });
       } else {
         const p = el("div", `piece piece-img ${a.code} appear`, this.piecesEl);
+        p.setAttribute("role", "img");
         p.setAttribute("aria-label", `${a.code[0] === "w" ? "white" : "black"} ${ROLE_NAMES[a.code[1]]} on ${a.sq}`);
         this._place(p, a.sq);
         setTimeout(() => p.classList.remove("appear"), 260);
@@ -4082,25 +4098,25 @@ var Board = class {
       r.el.classList.add("fade");
       setTimeout(() => r.el.remove(), 220);
     }
-    for (const [sq, p] of this.pieces) p.el.setAttribute(
-      "aria-label",
-      `${p.code[0] === "w" ? "white" : "black"} ${ROLE_NAMES[p.code[1]]} on ${sq}`
-    );
+    for (const [sq, p] of this.pieces) {
+      p.el.setAttribute("role", "img");
+      p.el.setAttribute("aria-label", `${p.code[0] === "w" ? "white" : "black"} ${ROLE_NAMES[p.code[1]]} on ${sq}`);
+    }
   }
   /* ---------- highlights ---------- */
   _highlight() {
     const { lastMove, check, dests, movable } = this.state;
-    const sel = this.selected;
-    const targets = sel ? dests.get(sel) || [] : [];
-    const occupied = fenPieces(this.state.fen);
+    const hintFrom = this.drag?.from || this.selected || (this.hover && this._canMoveFrom(this.hover) ? this.hover : null);
+    const targets = hintFrom ? dests.get(hintFrom) || [] : [];
     for (const s of this.squareEls) {
       const sq = s.dataset.sq;
       s.classList.toggle("last-move", this.prefs.highlightLast && !!lastMove && lastMove.includes(sq));
-      s.classList.toggle("selected", sel === sq);
+      s.classList.toggle("selected", this.selected === sq);
       s.classList.toggle("check", check === sq);
       const isDest = this.prefs.showDests && targets.includes(sq);
-      s.classList.toggle("move-dest", isDest && !occupied.has(sq));
-      s.classList.toggle("capture-dest", isDest && occupied.has(sq));
+      const takes = isDest && isCaptureTarget(this.state.fen, sq);
+      s.classList.toggle("move-dest", isDest && !takes);
+      s.classList.toggle("capture-dest", takes);
       s.classList.toggle("hover", !!(this.drag?.moved || this.drag?.held) && this.drag.over === sq);
       s.classList.toggle("can-move", !!movable && dests.has(sq));
     }
@@ -4201,7 +4217,15 @@ var Board = class {
   }
   _move(e) {
     const d = this.drag;
-    if (!d) return;
+    if (!d) {
+      const over2 = this._eventSquare(e);
+      const next = over2 && this._canMoveFrom(over2) ? over2 : null;
+      if (next !== this.hover) {
+        this.hover = next;
+        this._highlight();
+      }
+      return;
+    }
     if (!d.pressed && e.pointerType !== "mouse") return;
     if (d.pressed && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 3) d.moved = true;
     this._follow(e.clientX, e.clientY);
@@ -4250,6 +4274,7 @@ var Board = class {
     this._place(d.el, to);
     reflow(d.el);
     this.root.classList.remove("no-anim");
+    this._settle(d.el);
     this.selected = null;
     this._highlight();
     this.onMove(d.from, to);
@@ -4263,8 +4288,23 @@ var Board = class {
     this._place(d.el, d.from);
     reflow(d.el);
     this.root.classList.remove("no-anim");
+    if (d.moved) this._shake(d.el);
     this.selected = keepSelected ? d.from : null;
     this._highlight();
+  }
+  /** A piece that just arrived: a short shadow so the landing has weight. */
+  _settle(el2) {
+    el2.classList.remove("land");
+    reflow(el2);
+    el2.classList.add("land");
+    setTimeout(() => el2.classList.remove("land"), 320);
+  }
+  /** Dragged somewhere it cannot go. */
+  _shake(el2) {
+    el2.classList.remove("shake");
+    reflow(el2);
+    el2.classList.add("shake");
+    setTimeout(() => el2.classList.remove("shake"), 300);
   }
   /** Drop whatever is in hand back on its square (Escape, window switch, new position). */
   cancel() {
@@ -4539,17 +4579,75 @@ var storage = {
 };
 
 // src/sound.ts
+function cueFor(san2, captured) {
+  if (san2.includes("#") || san2.includes("+")) return "check";
+  if (san2.startsWith("O-O")) return "castle";
+  if (captured || san2.includes("x")) return "capture";
+  return "move";
+}
 var ctx = null;
+var noise = null;
 var enabled = true;
-var audio = () => {
-  if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-  }
-  if (ctx.state === "suspended") ctx.resume();
+function audio() {
+  const w = window;
+  const AC = window.AudioContext || w.webkitAudioContext;
+  if (!AC) return null;
+  if (!ctx) ctx = new AC();
+  if (ctx.state === "suspended") void ctx.resume();
   return ctx;
-};
+}
+function noiseBuffer(a) {
+  if (noise && noise.sampleRate === a.sampleRate) return noise;
+  const b = a.createBuffer(1, Math.floor(a.sampleRate * 0.05), a.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  noise = b;
+  return b;
+}
+function knock(when, freq) {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime + when;
+  const src = a.createBufferSource();
+  src.buffer = noiseBuffer(a);
+  const bp = a.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = 1200;
+  bp.Q.value = 0.8;
+  const ng = a.createGain();
+  ng.gain.setValueAtTime(1e-4, t);
+  ng.gain.exponentialRampToValueAtTime(0.16, t + 2e-3);
+  ng.gain.exponentialRampToValueAtTime(1e-4, t + 0.028);
+  src.connect(bp).connect(ng).connect(a.destination);
+  src.start(t);
+  src.stop(t + 0.04);
+  const o = a.createOscillator();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(78, t + 0.07);
+  const g = a.createGain();
+  g.gain.setValueAtTime(1e-4, t);
+  g.gain.exponentialRampToValueAtTime(0.14, t + 5e-3);
+  g.gain.exponentialRampToValueAtTime(1e-4, t + 0.085);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + 0.1);
+}
+function tone(when, freq, dur, gain) {
+  const a = audio();
+  if (!a) return;
+  const t = a.currentTime + when;
+  const o = a.createOscillator();
+  o.type = "sine";
+  o.frequency.setValueAtTime(freq, t);
+  const g = a.createGain();
+  g.gain.setValueAtTime(1e-4, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(1e-4, t + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
 function drop(when, from, to, gain, dur) {
   const a = audio();
   if (!a) return;
@@ -4570,10 +4668,27 @@ var sound = {
   setEnabled(v) {
     enabled = v;
   },
-  capture() {
+  /** Call from a click or tap so the first move is allowed to make a sound. */
+  unlock() {
+    if (enabled) audio();
+  },
+  play(cue) {
     if (!enabled) return;
-    drop(0, 420, 1250, 0.32, 0.16);
-    drop(0.07, 650, 1500, 0.09, 0.12);
+    if (cue === "move") knock(0, 186);
+    else if (cue === "capture") {
+      knock(0, 140);
+      drop(0, 420, 1250, 0.28, 0.16);
+      drop(0.07, 650, 1500, 0.08, 0.12);
+    } else if (cue === "castle") {
+      knock(0, 170);
+      knock(0.07, 220);
+    } else if (cue === "check") {
+      knock(0, 200);
+      tone(0.02, 784, 0.13, 0.05);
+    } else if (cue === "end") {
+      tone(0, 523.25, 0.22, 0.06);
+      tone(0.11, 659.25, 0.3, 0.05);
+    } else tone(0, 392, 0.26, 0.05);
   }
 };
 
@@ -5579,6 +5694,32 @@ function standings(games) {
   }
   return [...rows.values()].sort((a, b) => b.score - a.score || b.score / b.played - a.score / a.played || a.name.localeCompare(b.name));
 }
+function localDay(t) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+var daySpan = (earlier, later) => {
+  const [ay, am, ad] = earlier.split("-").map(Number);
+  const [by, bm, bd] = later.split("-").map(Number);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 864e5);
+};
+function deskSummary(games, now = Date.now()) {
+  const done = games.filter((g) => g.result && (g.endedAt || g.startedAt));
+  if (!done.length) return "";
+  const days = [...new Set(done.map((g) => localDay(g.endedAt || g.startedAt)))].sort();
+  const today = localDay(now);
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  let streak = 0;
+  if (days.at(-1) === today || days.at(-1) === localDay(y.getTime())) {
+    streak = 1;
+    for (let i = days.length - 1; i > 0; i--) {
+      if (daySpan(days[i - 1], days[i]) === 1) streak++;
+      else break;
+    }
+  }
+  return `${done.length} game${done.length === 1 ? "" : "s"} on this desk${streak > 1 ? ` · ${streak}-day run` : ""}. The board keeps every one.`;
+}
 
 // src/openings.ts
 var table = null;
@@ -5754,7 +5895,7 @@ function renderPlayers() {
 function playerStatus(g, color, { here, toMove, won, offers, inCheck }) {
   if (g.result) return won ? "♛ Won" : g.result === "1/2-1/2" ? "½ Draw" : "";
   const r = !review && g.remote;
-  if (r && !here) return `Waiting to join · code ${formatRoomCode(r.room)}`;
+  if (r && !here) return `Code ${formatRoomCode(r.room)}`;
   if (r && color !== r.me && relaysUp === 0) return "Reconnecting…";
   if (offers) return "Offers a draw";
   if (inCheck && toMove) return "Check!";
@@ -5819,13 +5960,39 @@ var FIG = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘" };
 var san = (s) => settings.notation === "letter" ? s : s.replace(/[KQRBN]/g, (c) => `<span class="fig">${FIG[c]}</span>`);
 function renderStatus() {
   const g = active();
-  document.title = g.result ? `${g.winnerText()} · Deskmate` : review ? "Review · Deskmate" : `${colorName(game.turn)} to move · Deskmate`;
+  const code = !review && game.remote ? formatRoomCode(game.remote.room) : "";
+  document.title = g.result ? `${g.winnerText()} · Deskmate` : review ? "Review · Deskmate" : code && !bothSeated() ? `${code} · Deskmate` : `${colorName(game.turn)} to move · Deskmate`;
+  announce(positionLine(g));
+  syncRoomUrl();
   const banner = $("#review-banner");
   const showBanner = !an && (!!review || viewPly !== game.length);
   banner.classList.toggle("hidden", !showBanner);
   if (review) $("#review-text").textContent = `Reviewing ${review.white} vs ${review.black}${review.result ? ` · ${review.result}` : ""}`;
   else if (showBanner) $("#review-text").textContent = `Viewing move ${Math.ceil(viewPly / 2) || 0}${viewPly % 2 ? "" : viewPly ? "…" : ""}`;
   $("#review-exit").textContent = review ? "Back to live game" : "Back to current move";
+}
+var said = "";
+function announce(text) {
+  if (!text || text === said) return;
+  said = text;
+  const el2 = $("#live-region");
+  if (el2) el2.textContent = text;
+}
+function positionLine(g) {
+  if (g.over) return `${g.winnerText()}. ${g.termination || ""}`.trim();
+  const ply = viewPly ? g.plies[viewPly - 1] : null;
+  const turnName = g.nameOf(g.turn) || colorName(g.turn);
+  if (!ply) return `${turnName} to move.`;
+  const who = g.nameOf(ply.color) || colorName(ply.color);
+  const mark = ply.san.includes("#") ? ", checkmate" : ply.san.includes("+") ? ", check" : "";
+  return `${who} played ${ply.san.replace(/[+#]/g, "")}${mark}. ${turnName} to move.`;
+}
+function syncRoomUrl() {
+  const code = game.remote?.room || "";
+  const hash = code ? `#${code}` : "";
+  if (location.hash === hash) return;
+  if (!code && parseRoomCode(location.hash)) return;
+  history.replaceState(null, "", location.pathname + location.search + hash);
 }
 var ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg><span>Pause</span>';
 var ICON_RESUME = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg><span>Resume</span>';
@@ -5849,6 +6016,7 @@ function renderControls() {
   for (const b of $$(".act-analyse")) b.classList.toggle("hidden", !finished || !!an);
   for (const b of $$(".act-newgame")) b.classList.toggle("hidden", !finished);
   for (const b of $$(".act-rematch")) b.classList.toggle("hidden", !finished || !!review);
+  for (const b of $$(".act-share")) b.classList.toggle("hidden", !!review || !game.remote);
   $("#btn-sound").classList.toggle("off", !settings.sound);
   $(".game").classList.toggle("analysing", !!an);
   for (const b of $$(".act-pause")) {
@@ -5905,7 +6073,7 @@ function applyMove(from, to, promotion) {
     lastTick = now;
   }
   viewPly = game.length;
-  if (ply.captured) sound.capture();
+  if (!game.over) sound.play(cueFor(ply.san, ply.captured));
   persist();
   publish();
   render();
@@ -5991,6 +6159,7 @@ function scheduleFlip(delay = 300) {
   }, delay);
 }
 function onGameOver() {
+  sound.play(game.result === "1/2-1/2" ? "draw" : "end");
   persist();
   storage.archive(game.toJSON());
   const entry = resultOf(game.toJSON());
@@ -6025,7 +6194,7 @@ function onForfeit(color) {
   const f = game.forfeitAt(game.length);
   lastTick = Date.now();
   viewPly = game.length;
-  sound.capture();
+  if (!game.over) sound.play("capture");
   persist();
   publish();
   render();
@@ -6294,7 +6463,9 @@ function applySnapshot(snap, moves) {
     lastTick = Date.now();
   }
   if (wasAtEnd) viewPly = game.length;
-  if (last?.captured || forfeited) sound.capture();
+  const justEnded = game.over && !wasOver;
+  if (!justEnded && last) sound.play(cueFor(last.san, last.captured));
+  else if (!justEnded && forfeited) sound.play("capture");
   const f = forfeited && game.forfeitAt(game.length);
   if (f) toast(`${game.nameOf(game.turn) || colorName(game.turn)} gives up the ${f.name} for another minute`);
   persist();
@@ -6332,7 +6503,9 @@ function openRemote(pane = "create", code = "") {
 function showInvite() {
   const code = game.remote.room;
   $("#room-code").textContent = formatRoomCode(code);
-  $("#room-copy-link").classList.toggle("hidden", !shareLink(code));
+  const url = shareLink(code);
+  $("#room-copy-link").classList.toggle("hidden", !url);
+  $("#room-share").classList.toggle("hidden", !(url && navigator.share));
   renderRoomStatus();
   setRemotePane("invite");
   if (!$("#dlg-remote").open) openDialog("#dlg-remote");
@@ -6406,6 +6579,17 @@ function joinFailed(msg) {
 }
 $("#room-copy").addEventListener("click", () => copy(formatRoomCode(game.remote.room), "Code"));
 $("#room-copy-link").addEventListener("click", () => copy(shareLink(game.remote.room), "Link"));
+$("#room-share").addEventListener("click", async () => {
+  const code = game.remote?.room;
+  const url = code && shareLink(code);
+  if (!url || !navigator.share) return;
+  try {
+    await navigator.share({ title: "Deskmate", text: `Chess — code ${formatRoomCode(code)}`, url });
+  } catch (e) {
+    if (!(e instanceof Error) || e.name !== "AbortError") copy(url, "Link");
+  }
+});
+$$(".act-share").forEach((b) => b.addEventListener("click", () => game.remote && showInvite()));
 $("#btn-remote").addEventListener("click", () => game.remote && !game.over && !bothSeated() ? showInvite() : openRemote());
 var AN_LIMITS = {
   fast: { wasm: { depth: 12, movetime: 400 }, asm: { depth: 9, movetime: 350 } },
@@ -7007,27 +7191,13 @@ function toggleFocus() {
   storage.saveSettings(settings);
   applyFocus();
 }
-function deskLine() {
-  const done = storage.loadArchive().filter((g) => g.result && (g.endedAt || g.startedAt));
-  if (!done.length) return "";
-  const days = [...new Set(done.map((g) => new Date(g.endedAt || g.startedAt).toISOString().slice(0, 10)))].sort();
-  let streak = 0;
-  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const yday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
-  if (days.at(-1) === today || days.at(-1) === yday) {
-    streak = 1;
-    for (let i = days.length - 1; i > 0; i--) {
-      if (Math.round((Date.parse(days[i]) - Date.parse(days[i - 1])) / 864e5) === 1) streak++;
-      else break;
-    }
-  }
-  return `${done.length} game${done.length === 1 ? "" : "s"} on this desk${streak > 1 ? ` · ${streak}-day run` : ""}. The board keeps every one.`;
-}
+var deskLine = () => deskSummary(storage.loadArchive());
 function renderHome() {
   const resume = inProgress();
   $("#home-resume").classList.toggle("hidden", !resume);
   if (resume) {
-    $("#home-resume-label").textContent = `Resume ${game.white || "White"} vs ${game.black || "Black"}`;
+    const who = `${game.white || "White"} vs ${game.black || "Black"}`;
+    $("#home-resume-label").textContent = game.remote ? `Resume ${who} · ${formatRoomCode(game.remote.room)}` : `Resume ${who}`;
   }
   const line = deskLine();
   const rec = $("#desk-record");
@@ -7095,11 +7265,14 @@ $("#sb-home").addEventListener("click", (e) => {
   setView("home");
 });
 $("#btn-focus").addEventListener("click", toggleFocus);
+var linkCode = parseRoomCode(location.hash);
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 applyPrefs();
 board.setOrientation(homeOrientation());
 setView(inProgress() ? "game" : "home");
 if (game.remote) connectRoom(game.remote.room);
 computerMove();
+document.addEventListener("pointerdown", () => sound.unlock(), { capture: true });
 if (new URLSearchParams(location.search).has("debug-input")) {
   const box = document.body.appendChild(document.createElement("pre"));
   box.className = "input-log";
@@ -7119,10 +7292,9 @@ if (new URLSearchParams(location.search).has("debug-input")) {
   for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "mousedown", "mouseup", "click", "dblclick"])
     addEventListener(t, log, true);
 }
-var linkCode = parseRoomCode(location.hash);
-if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 if (linkCode && linkCode !== game.remote?.room) openRemote("join", linkCode);
 else if (paused) toast("Game restored, clocks paused");
+syncRoomUrl();
 var singleFile = document.documentElement.hasAttribute("data-single-file");
 if ("serviceWorker" in navigator && location.protocol !== "file:" && !singleFile) {
   navigator.serviceWorker.register("sw.js").catch(() => {
